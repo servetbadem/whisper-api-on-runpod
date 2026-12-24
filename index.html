@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whisper · Transcription studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#152f29;font:16px/1.5 system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:4vw 22px}header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #cdd5ce;padding-bottom:18px}a{color:inherit}b{letter-spacing:-.5px}b span{color:#008365}
+h1{font-size:clamp(36px,6vw,64px);letter-spacing:-.06em;line-height:1.08;margin:44px 0 10px}
+p,footer{color:#53665e}form,section{background:white;border:1px solid #dae1d9;padding:clamp(16px,3vw,30px);border-radius:20px;margin:26px 0}
+label{display:block;font-size:14px;font-weight:600;flex:1;min-width:155px}
+input,select,button{font:inherit;color:inherit;background:white;border:1px solid #c8d4cd;border-radius:9px;padding:12px;width:100%;margin:6px 0 16px}
+button{cursor:pointer;background:#123c33;color:white;border:none;font-weight:600;margin:6px 0 0;width:auto;padding:13px 24px}
+button:hover{background:#00644e}button:disabled{opacity:.6;cursor:wait}
+#drop{position:relative;text-align:center;padding:28px;background:#ebfaf1;border:1px dashed #72ad96;border-radius:14px;margin-bottom:20px;overflow-wrap:anywhere}
+#drop:focus-within{outline:2px solid #00644e}input[type=file]{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer;margin:0}
+svg{display:block;margin:0 auto 14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.7 monospace;max-height:45vh;overflow:auto}
+footer,output{font-size:14px}output{overflow-wrap:anywhere;max-width:100%}
+</style>
+<main>
+<header><b><span>▮ı▮ı▮</span> &nbsp; Whisper on RunPod</b><a href="/docs">API docs ↗</a></header>
+<h1>Audio to text.</h1>
+<p>Transcribe in the original language or translate speech into English.</p>
+<form>
+<label id="drop">
+<svg width="112" height="44" viewBox="0 0 112 44" stroke="#067c5b" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M4 20v4m8-10v16m8-22v28m8-20v12m8-10v8m8-14v20m8-29v38m8-32v26m8-20v14m8-19v24m8-29v34m8-24v14m8-12v10m8-7v4"/></svg>
+<span id="filename">Drop an audio file here or click to browse</span>
+<input type="file" name="file" accept="audio/*,video/*" required></label>
+<div class="row">
+<label>Language<select name="language"><option value="">Auto-detect</option><option value="tr">Turkish</option><option value="en">English</option><option value="de">German</option><option value="fr">French</option><option value="es">Spanish</option></select></label>
+<label>Task<select name="task"><option value="transcribe">Transcribe</option><option value="translate">Translate to English</option></select></label>
+<label>Output<select name="response_format"><option value="txt">Plain text</option><option value="srt">SubRip · SRT</option><option value="vtt">WebVTT</option><option value="verbose_json">Timed JSON</option></select></label>
+</div>
+<label>API key<input id="key" type="password" autocomplete="off" placeholder="Required unless anonymous mode is enabled"></label>
+<div class="row"><output aria-live="polite">Ready for audio</output><button>Process audio →</button></div>
+</form>
+<section hidden><div class="row"><b>Transcript</b><a id="save">Download ↓</a></div><pre></pre></section>
+<footer>Audio is sent to this server for processing. <a href="/openapi.json">OpenAPI schema</a></footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const form=$('form'), statusLine=$('output'), save=$('#save');
+form.elements.file.onchange=()=>{
+  $('#filename').textContent=form.elements.file.files[0]?.name || 'Choose audio';
+  $('section').hidden=true;
+  statusLine.textContent='Ready for audio';
+};
+form.onsubmit=async event=>{
+  event.preventDefault();
+  const data=new FormData(form), format=data.get('response_format');
+  if(!data.get('language')) data.delete('language');
+  const headers={}, key=$('#key').value.trim();
+  if(key) headers['X-API-Key']=key;
+  $('section').hidden=true;
+  for(const el of form.querySelectorAll('button,input,select')) el.disabled=true;
+  statusLine.textContent='Processing audio…';
+  try{
+    const response=await fetch('/transcribe/',{method:'POST',body:data,headers});
+    if(!response.ok){
+      const error=await response.json().catch(()=>({}));
+      throw new Error(typeof error.detail==='string'?error.detail:'Request failed ('+response.status+')');
+    }
+    const json=format==='verbose_json';
+    const text=json?JSON.stringify(await response.json(),null,2):await response.text();
+    $('pre').textContent=text || 'No speech detected.';
+    if(save.href) URL.revokeObjectURL(save.href);
+    save.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    save.download='transcript.'+(json?'json':format);
+    $('section').hidden=false;
+    statusLine.textContent='Finished';
+  }catch(error){statusLine.textContent=error.message}
+  finally{for(const el of form.querySelectorAll('button,input,select')) el.disabled=false}
+};
+</script>
+</html>
